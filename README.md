@@ -76,3 +76,9 @@ For production deployment, use HTTPS, database backups, least-privilege database
 
 Use the `day2-backend` branch. Repository: [Annet-23/Annet_KATUSIME_ParkFlow_Backend](https://github.com/Annet-23/Annet_KATUSIME_ParkFlow_Backend). Record the final commit SHA after the last push.
 
+## Optional online deployment
+
+The included `render.yaml` prepares the app as a Render web service. Create a MongoDB Atlas cluster and database user, then allow network connections from the Render service. In Render, create a Blueprint from this GitHub repository and select the `day2-backend` branch. Enter the Atlas connection string as `MONGODB_URI`; Render generates `JWT_SECRET` and sets `NODE_ENV=production`.
+
+Before using the online app, create its sample account and data in Atlas. For a coursework demo, run `npm run seed` locally with `MONGODB_URI` temporarily set to the Atlas connection string and your chosen `SEED_ADMIN_NAME`, `SEED_ADMIN_EMAIL`, and `SEED_ADMIN_PASSWORD`. Keep the Atlas URI and all passwords private. After deployment, check `/api/v1/health` and `/api/v1/ready` on the Render URL.
+

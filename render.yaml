@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: parkflow
+    runtime: node
+    plan: free
+    branch: day2-backend
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /api/v1/ready
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: MONGODB_URI
+        sync: false
+      - key: JWT_SECRET
+        generateValue: true
+
