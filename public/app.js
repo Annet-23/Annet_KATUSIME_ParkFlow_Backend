@@ -2,10 +2,13 @@ const api = "/api/v1";
 let token = sessionStorage.getItem("parkflowToken") || "";
 let currentUser = null;
 let facilityId = "";
+let previewMode = false;
 let checkoutSession = "";
 let checkoutAmount = 0;
 const $ = id => document.getElementById(id);
 const escapeHtml = value => String(value ?? "").replace(/[&<>"']/g, char => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[char]));
+const previewSlots = ["A01","A02","A03","A04","B01","B02","B03","B04","C01","C02","C03","C04"].map((slotNumber,index) => ({id:`preview-${index+1}`,slotNumber,vehicleType:index===3||index===11?"VAN":index===4?"MOTORCYCLE":"CAR",status:[1,3,4,9,11].includes(index)?"OCCUPIED":"AVAILABLE",registrationNumber:{1:"UAB 123C",3:"UAX 456D",4:"UBB 789E",9:"UAT 234F",11:"UAF 890H"}[index]||null}));
+const previewSessions = [{id:"demo-1",ticket_number:"PF-DEMO-1001",registration_number:"UAB 123C",vehicle_type:"CAR",slot_number:"A02",entry_time:new Date(Date.now()-7200000).toISOString()},{id:"demo-2",ticket_number:"PF-DEMO-1002",registration_number:"UAX 456D",vehicle_type:"VAN",slot_number:"A04",entry_time:new Date(Date.now()-3600000).toISOString()},{id:"demo-3",ticket_number:"PF-DEMO-1003",registration_number:"UBB 789E",vehicle_type:"MOTORCYCLE",slot_number:"B01",entry_time:new Date(Date.now()-5400000).toISOString()},{id:"demo-4",ticket_number:"PF-DEMO-1004",registration_number:"UAT 234F",vehicle_type:"CAR",slot_number:"C02",entry_time:new Date(Date.now()-10800000).toISOString()},{id:"demo-5",ticket_number:"PF-DEMO-1005",registration_number:"UAF 890H",vehicle_type:"VAN",slot_number:"C04",entry_time:new Date(Date.now()-1800000).toISOString()}];
 
 async function request(path, options = {}) {
     const response = await fetch(api + path, {
@@ -18,7 +21,7 @@ async function request(path, options = {}) {
 }
 
 function showPage(page) {
-    if (!token && page !== "login") page = "login";
+    if (!token && !previewMode && page !== "login") page = "login";
     document.querySelectorAll(".page").forEach(item => item.classList.toggle("active", item.id === page));
     document.querySelectorAll("#navigation [data-page]").forEach(item => item.classList.toggle("selected", item.dataset.page === page));
     if (page === "dashboard") loadDashboard();
@@ -35,6 +38,9 @@ function setMessage(id, message, good = false) {
 }
 
 async function finishLogin(data) {
+    previewMode = false;
+    $("preview-note").classList.add("hidden");
+    $("logout").textContent = "Log out";
     token = data.token;
     if ($("remember").checked) localStorage.setItem("parkflowToken", token);
     else {localStorage.removeItem("parkflowToken");sessionStorage.setItem("parkflowToken", token);}
@@ -65,6 +71,12 @@ async function login(event) {
 
 async function loadDashboard() {
     if (!facilityId) return;
+    if (previewMode) {
+        $("facility-select").innerHTML = '<option value="preview-facility">City Centre Parking</option>';
+        $("stats").innerHTML = [["Total slots",12,""],["Available",7,"available"],["Occupied",5,"occupied"],["Active sessions",5,""],["Vehicles today",8,""],["Revenue today","UGX 18,000",""]].map(([label,value,kind]) => `<article class="stat ${kind}"><span>${label}</span><strong>${value}</strong></article>`).join("");
+        $("recent-sessions").innerHTML = `<table class="data-table"><thead><tr><th>Ticket</th><th>Plate</th><th>Slot</th></tr></thead><tbody>${previewSessions.slice(0,5).map(item => `<tr><td>${item.ticket_number}</td><td>${item.registration_number}</td><td>${item.slot_number}</td></tr>`).join("")}</tbody></table>`;
+        return;
+    }
     facilityId = $("facility-select").value || facilityId;
     try {
         const [data, active] = await Promise.all([
@@ -86,6 +98,11 @@ async function getSlots() {
 
 async function loadSlots() {
     if (!facilityId) return;
+    if (previewMode) {
+        $("slot-grid").innerHTML = previewSlots.map(slot => `<article class="slot ${slot.status.toLowerCase()}"><strong>${slot.slotNumber}</strong><small>${slot.status} · ${slot.vehicleType}</small>${slot.registrationNumber ? `<em>${slot.registrationNumber}</em>` : ""}</article>`).join("");
+        setMessage("slot-message", "7 slots available · Preview sample", true);
+        return;
+    }
     try {
         const slots = await getSlots();
         $("slot-grid").innerHTML = slots.map(slot => {
@@ -99,6 +116,12 @@ async function loadSlots() {
 
 async function loadEntrySlots() {
     if (!facilityId) return;
+    if (previewMode) {
+        const type = $("vehicle-type").value;
+        const free = previewSlots.filter(slot => slot.status === "AVAILABLE" && (!type || slot.vehicleType === type));
+        $("slot-select").innerHTML = `<option value="">${free.length ? "Select an available slot" : "No matching slot available"}</option>` + free.map(slot => `<option value="${slot.id}">${slot.slotNumber} · ${slot.vehicleType}</option>`).join("");
+        return;
+    }
     try {
         const slots = await getSlots();
         const type = $("vehicle-type").value;
@@ -109,6 +132,7 @@ async function loadEntrySlots() {
 
 async function registerVehicle(event) {
     event.preventDefault();
+    if (previewMode) {setMessage("entry-message", "Preview only. Sign in to save a vehicle.");return;}
     const button = event.submitter;
     button.disabled = true;
     try {
@@ -125,6 +149,12 @@ async function registerVehicle(event) {
 
 async function loadSessions() {
     if (!facilityId) return;
+    if (previewMode) {
+        const search = $("search").value.trim().toLowerCase();
+        const results = previewSessions.filter(item => `${item.ticket_number} ${item.registration_number}`.toLowerCase().includes(search));
+        $("session-list").innerHTML = results.map(item => `<article class="session-card"><h2>${item.registration_number} <span class="muted">· ${item.ticket_number}</span></h2><p>Type: ${item.vehicle_type}</p><p>Parking slot: ${item.slot_number}</p><p>Entry: ${new Date(item.entry_time).toLocaleString()}</p><p>Duration: ${duration(item.entry_time)}</p><button class="secondary" disabled>Sign in to process exit</button></article>`).join("") || "<p class='muted'>No matching sample sessions.</p>";
+        return;
+    }
     try {
         const search = encodeURIComponent($("search").value.trim());
         const data = await request(`/sessions?facilityId=${encodeURIComponent(facilityId)}&search=${search}`);
@@ -138,6 +168,7 @@ function duration(entry) {
 }
 
 async function openCheckout(id) {
+    if (previewMode) {setMessage("session-message", "Preview only. Sign in to process a vehicle exit.");return;}
     checkoutSession = String(id);
     try {
         const result = await request(`/sessions/${encodeURIComponent(id)}/quote`, {method:"POST",body:"{}"});
@@ -162,6 +193,10 @@ async function pay(event) {
 }
 
 async function loadProfile() {
+    if (previewMode) {
+        $("profile-info").innerHTML = "<p><strong>Name:</strong> Annet Katusime</p><p><strong>Email:</strong> attendant@example.com</p><p><strong>Role:</strong> ATTENDANT</p><p><strong>Facility:</strong> City Centre Parking</p>";
+        return;
+    }
     if (!currentUser) return;
     $("profile-info").innerHTML = `<p><strong>Name:</strong> ${escapeHtml(currentUser.fullName)}</p><p><strong>Email:</strong> ${escapeHtml(currentUser.email)}</p><p><strong>Role:</strong> ${escapeHtml(currentUser.role)}</p><p><strong>Facility:</strong> ${escapeHtml($("facility-select").selectedOptions[0]?.textContent || "")}</p>`;
 }
@@ -170,16 +205,31 @@ function logout() {
     token = "";
     currentUser = null;
     facilityId = "";
+    previewMode = false;
     sessionStorage.removeItem("parkflowToken");
     localStorage.removeItem("parkflowToken");
     $("navigation").classList.add("hidden");
     $("logout").classList.add("hidden");
+    $("preview-note").classList.add("hidden");
     $("login-form").reset();
     setMessage("login-message", "You are signed out.", true);
     showPage("login");
 }
 
+function startPreview() {
+    previewMode = true;
+    token = "";
+    currentUser = {fullName:"Annet Katusime",email:"attendant@example.com",role:"ATTENDANT"};
+    facilityId = "preview-facility";
+    $("navigation").classList.remove("hidden");
+    $("logout").classList.remove("hidden");
+    $("logout").textContent = "Exit preview";
+    $("preview-note").classList.remove("hidden");
+    showPage("dashboard");
+}
+
 $("login-form").addEventListener("submit", login);
+$("preview-button").addEventListener("click", startPreview);
 $("entry-form").addEventListener("submit", registerVehicle);
 $("search").addEventListener("input", () => loadSessions());
 $("vehicle-type").addEventListener("change", loadEntrySlots);

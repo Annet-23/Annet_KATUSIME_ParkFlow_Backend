@@ -13,6 +13,7 @@ test("health endpoint reports the API is running", async () => {
 test("the connected ParkFlow browser app opens from the server", async () => {
     const response = await request(app).get("/").expect(200);
     assert.match(response.text, /ParkFlow/);
+    assert.match(response.text, /Preview screens/);
 });
 
 test("facility API requires a login token", async () => {
@@ -35,3 +36,4 @@ test("parking fees round partial hours up and apply the minimum fee", () => {
 test("parking fee calculation rejects an exit time before entry", () => {
     assert.throws(() => calculateFee("2026-12-16T10:00:00Z", "2026-12-16T09:00:00Z", { hourly_rate: 2000, minimum_fee: 0, currency: "UGX" }), /Invalid session times/);
 });
+
