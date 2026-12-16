@@ -1,0 +1,188 @@
+openapi: 3.0.3
+info:
+  title: ParkFlow API
+  version: 1.0.0
+  description: REST API for ParkFlow parking operations, access control, simulated payments, reporting and audit history.
+servers:
+  - url: http://localhost:3000/api/v1
+security:
+  - bearerAuth: []
+paths:
+  /health:
+    get:
+      security: []
+      summary: Check API liveness
+      responses:
+        '200': { description: API is running }
+  /ready:
+    get:
+      security: []
+      summary: Check database readiness
+      responses:
+        '200': { description: Database is connected }
+        '500': { description: Database is unavailable }
+  /auth/login:
+    post:
+      security: []
+      summary: Sign in and receive a JWT
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email: { type: string, format: email }
+                password: { type: string, format: password }
+      responses:
+        '200': { description: JWT and user profile }
+        '400': { description: Invalid input }
+        '401': { description: Incorrect credentials }
+  /auth/me:
+    get:
+      summary: Return current user and assigned facilities
+      responses:
+        '200': { description: User profile }
+        '401': { description: Missing or invalid token }
+  /auth/users:
+    post:
+      summary: Create a facility user
+      description: Owner or manager only. Managers cannot create an owner.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [fullName, email, password, role, facilityId]
+              properties:
+                fullName: { type: string }
+                email: { type: string, format: email }
+                password: { type: string, minLength: 10 }
+                role: { type: string, enum: [MANAGER, ATTENDANT, CASHIER] }
+                facilityId: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
+      responses:
+        '201': { description: User created }
+        '403': { description: Role or facility access denied }
+  /facilities:
+    get:
+      summary: List assigned facilities
+      responses:
+        '200': { description: Facility list }
+    post:
+      summary: Create a facility
+      responses:
+        '201': { description: Facility created }
+  /facilities/{facilityId}/slots:
+    get:
+      summary: List parking slots and availability
+      parameters:
+        - in: path
+          name: facilityId
+          required: true
+          schema: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
+      responses:
+        '200': { description: Slot list }
+        '403': { description: Facility access denied }
+  /vehicles/entry:
+    post:
+      summary: Register a vehicle and allocate a uniquely protected slot
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [facilityId, slotId, registrationNumber, vehicleType]
+              properties:
+                facilityId: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
+                slotId: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
+                registrationNumber: { type: string }
+                vehicleType: { type: string, enum: [CAR, MOTORCYCLE, VAN, TRUCK] }
+                phoneNumber: { type: string, nullable: true }
+                photoReference: { type: string, format: uri, nullable: true }
+      responses:
+        '201': { description: Vehicle and active session created }
+        '409': { description: Slot occupied or vehicle already has an active session }
+  /sessions:
+    get:
+      summary: Search parking sessions
+      parameters:
+        - in: query
+          name: facilityId
+          required: true
+          schema: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
+        - in: query
+          name: search
+          schema: { type: string }
+        - in: query
+          name: status
+          schema: { type: string, enum: [ACTIVE, COMPLETED] }
+      responses:
+        '200': { description: Session list }
+  /sessions/{id}/quote:
+    post:
+      summary: Calculate checkout fee from backend pricing rules
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
+      responses:
+        '200': { description: Duration, fee and currency }
+        '409': { description: Inactive session or missing rate }
+  /sessions/{id}/payments:
+    post:
+      summary: Record cash or simulated mobile money and complete session on success
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
+        - in: header
+          name: Idempotency-Key
+          required: true
+          schema: { type: string, maxLength: 80 }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [method, amount]
+              properties:
+                method: { type: string, enum: [CASH, MOBILE_MONEY] }
+                provider: { type: string, enum: [MTN, AIRTEL] }
+                amount: { type: number, minimum: 0 }
+                simulationResult: { type: string, enum: [SUCCESS, FAILED, PENDING] }
+      responses:
+        '201': { description: Payment and receipt created }
+        '409': { description: Session already completed }
+  /reports/dashboard:
+    get:
+      summary: Return slot, session and revenue totals for today
+      parameters:
+        - in: query
+          name: facilityId
+          required: true
+          schema: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
+      responses:
+        '200': { description: Dashboard data }
+  /reports/summary:
+    get:
+      summary: Return payment summary over a date range
+      responses:
+        '200': { description: Daily report }
+  /reports/audit:
+    get:
+      summary: List recent audit entries for an assigned facility
+      responses:
+        '200': { description: Audit entries }
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
