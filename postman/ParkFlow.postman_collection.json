@@ -6,23 +6,23 @@
   },
   "variable": [
     {"key":"baseUrl","value":"http://localhost:3000/api/v1"},
-    {"key":"email","value":"owner@example.com"},
+    {"key":"email","value":"annet.katusime@example.com"},
     {"key":"password","value":""},
     {"key":"token","value":""},
-    {"key":"facilityId","value":"1"},
-    {"key":"slotId","value":"1"},
-    {"key":"sessionId","value":"1"},
+    {"key":"facilityId","value":""},
+    {"key":"slotId","value":""},
+    {"key":"sessionId","value":""},
     {"key":"amount","value":"2000"}
   ],
   "item": [
     {"name":"Health","request":{"method":"GET","url":"{{baseUrl}}/health"}},
     {"name":"Database readiness","request":{"method":"GET","url":"{{baseUrl}}/ready"}},
     {"name":"Login","event":[{"listen":"test","script":{"exec":["if (pm.response.code === 200) {","  const data = pm.response.json();","  pm.collectionVariables.set('token', data.token);","}"]}}],"request":{"method":"POST","header":[{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\n  \"email\": \"{{email}}\",\n  \"password\": \"{{password}}\"\n}","options":{"raw":{"language":"json"}}},"url":"{{baseUrl}}/auth/login"}},
-    {"name":"My profile and facilities","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/auth/me"}},
+    {"name":"My profile and facilities","event":[{"listen":"test","script":{"exec":["if (pm.response.code === 200) {","  const data = pm.response.json();","  if (data.facilities.length) pm.collectionVariables.set('facilityId', data.facilities[0].id);","}"]}}],"request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/auth/me"}},
     {"name":"List facilities","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/facilities"}},
-    {"name":"List facility slots","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/facilities/{{facilityId}}/slots"}},
+    {"name":"List facility slots","event":[{"listen":"test","script":{"exec":["if (pm.response.code === 200) {","  const slot = pm.response.json().slots.find(item => item.status === 'AVAILABLE' && item.vehicleType === 'CAR');","  if (slot) pm.collectionVariables.set('slotId', slot.id);","}"]}}],"request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/facilities/{{facilityId}}/slots"}},
     {"name":"Dashboard report","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/reports/dashboard?facilityId={{facilityId}}"}},
-    {"name":"Register incoming vehicle","event":[{"listen":"test","script":{"exec":["if (pm.response.code === 201) {","  pm.collectionVariables.set('sessionId', pm.response.json().session.sessionId);","}"]}}],"request":{"method":"POST","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\n  \"facilityId\": {{facilityId}},\n  \"slotId\": {{slotId}},\n  \"registrationNumber\": \"UAT 123A\",\n  \"vehicleType\": \"CAR\",\n  \"phoneNumber\": \"07001234567\",\n  \"photoReference\": null\n}","options":{"raw":{"language":"json"}}},"url":"{{baseUrl}}/vehicles/entry"}},
+    {"name":"Register incoming vehicle","event":[{"listen":"test","script":{"exec":["if (pm.response.code === 201) {","  pm.collectionVariables.set('sessionId', pm.response.json().session.sessionId);","}"]}}],"request":{"method":"POST","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{\n  \"facilityId\": \"{{facilityId}}\",\n  \"slotId\": \"{{slotId}}\",\n  \"registrationNumber\": \"UAT 123A\",\n  \"vehicleType\": \"CAR\",\n  \"phoneNumber\": \"07001234567\",\n  \"photoReference\": null\n}","options":{"raw":{"language":"json"}}},"url":"{{baseUrl}}/vehicles/entry"}},
     {"name":"Search active sessions","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/sessions?facilityId={{facilityId}}&search=UAT"}},
     {"name":"Get checkout quote","event":[{"listen":"test","script":{"exec":["if (pm.response.code === 200) {","  pm.collectionVariables.set('amount', pm.response.json().quote.amount);","}"]}}],"request":{"method":"POST","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"}],"body":{"mode":"raw","raw":"{}","options":{"raw":{"language":"json"}}},"url":"{{baseUrl}}/sessions/{{sessionId}}/quote"}},
     {"name":"Simulate mobile money payment","request":{"method":"POST","header":[{"key":"Authorization","value":"Bearer {{token}}"},{"key":"Content-Type","value":"application/json"},{"key":"Idempotency-Key","value":"{{$guid}}"}],"body":{"mode":"raw","raw":"{\n  \"method\": \"MOBILE_MONEY\",\n  \"provider\": \"MTN\",\n  \"simulationResult\": \"SUCCESS\",\n  \"amount\": {{amount}}\n}","options":{"raw":{"language":"json"}}},"url":"{{baseUrl}}/sessions/{{sessionId}}/payments"}},
@@ -30,3 +30,4 @@
     {"name":"Audit log","request":{"method":"GET","header":[{"key":"Authorization","value":"Bearer {{token}}"}],"url":"{{baseUrl}}/reports/audit?facilityId={{facilityId}}"}}
   ]
 }
+

@@ -61,7 +61,7 @@ paths:
                 email: { type: string, format: email }
                 password: { type: string, minLength: 10 }
                 role: { type: string, enum: [MANAGER, ATTENDANT, CASHIER] }
-                facilityId: { type: integer }
+                facilityId: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
       responses:
         '201': { description: User created }
         '403': { description: Role or facility access denied }
@@ -81,13 +81,13 @@ paths:
         - in: path
           name: facilityId
           required: true
-          schema: { type: integer }
+          schema: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
       responses:
         '200': { description: Slot list }
         '403': { description: Facility access denied }
   /vehicles/entry:
     post:
-      summary: Register a vehicle and allocate a slot atomically
+      summary: Register a vehicle and allocate a uniquely protected slot
       requestBody:
         required: true
         content:
@@ -96,8 +96,8 @@ paths:
               type: object
               required: [facilityId, slotId, registrationNumber, vehicleType]
               properties:
-                facilityId: { type: integer }
-                slotId: { type: integer }
+                facilityId: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
+                slotId: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
                 registrationNumber: { type: string }
                 vehicleType: { type: string, enum: [CAR, MOTORCYCLE, VAN, TRUCK] }
                 phoneNumber: { type: string, nullable: true }
@@ -112,7 +112,7 @@ paths:
         - in: query
           name: facilityId
           required: true
-          schema: { type: integer }
+          schema: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
         - in: query
           name: search
           schema: { type: string }
@@ -128,7 +128,7 @@ paths:
         - in: path
           name: id
           required: true
-          schema: { type: integer }
+          schema: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
       responses:
         '200': { description: Duration, fee and currency }
         '409': { description: Inactive session or missing rate }
@@ -139,7 +139,7 @@ paths:
         - in: path
           name: id
           required: true
-          schema: { type: integer }
+          schema: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
         - in: header
           name: Idempotency-Key
           required: true
@@ -166,7 +166,7 @@ paths:
         - in: query
           name: facilityId
           required: true
-          schema: { type: integer }
+          schema: { type: string, pattern: '^[a-fA-F0-9]{24}$' }
       responses:
         '200': { description: Dashboard data }
   /reports/summary:
@@ -185,3 +185,4 @@ components:
       type: http
       scheme: bearer
       bearerFormat: JWT
+
