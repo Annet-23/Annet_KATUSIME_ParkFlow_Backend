@@ -1,94 +1,78 @@
 # Annet Katusime — ParkFlow Backend
 
-Node.js and Express REST API for the ParkFlow parking system. MySQL stores users, roles, facilities, slots, vehicles, sessions, prices, payments and audit history. The included browser app in `public/` calls this API.
+ParkFlow is a Node.js and Express REST API with MongoDB storage. It manages users, facilities, slots, vehicles, parking sessions, pricing, payments and audit history. The `public/` folder contains the connected ParkFlow browser app.
 
 ## Requirements
 
 - Node.js 22 or newer
-- MySQL 8.0 or newer
-- MySQL Workbench (or the MySQL command line client)
+- MongoDB Community Server 8 or newer, running on this computer
+- Visual Studio Code
 
-## Why MySQL
+## Run it on Windows
 
-MySQL is a relational database suited to this system because facilities, slots, sessions, vehicles, users and payments rely on linked records. Foreign keys and checks protect those links, while transactions and row locks keep slot allocation and checkout consistent.
+1. Open this folder in Visual Studio Code.
+2. In the terminal, copy the settings file:
 
-## Setup
+```powershell
+Copy-Item .env.example .env
+```
 
-1. Create a MySQL database user with permission to create and update tables.
-2. Open `database/schema.sql` in MySQL Workbench and run it. It creates the `parkflow` database and all tables, foreign keys, indexes and checks.
-3. Copy `.env.example` to `.env` and enter your local database settings. Replace every `replace_` value. Keep `.env` private; it is ignored by Git.
-4. Install packages and create the sample account and records:
+3. Open `.env`. Keep `MONGODB_URI=mongodb://127.0.0.1:27017/parkflow`. Set `JWT_SECRET` to a private random value at least 32 characters long. Set `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` to your own sign-in details. The seed password must be at least 12 characters.
+4. Run these commands:
 
 ```powershell
 npm install
+npm run db:check
 npm run seed
 npm test
 npm start
 ```
 
-5. Open `http://localhost:3000`. Sign in using the `SEED_ADMIN_EMAIL` and `SEED_ADMIN_PASSWORD` values in your local `.env`.
+5. Open [http://localhost:3000](http://localhost:3000) and sign in with the seed email and password from `.env`.
 
-For a strong JWT secret, generate a random value locally, for example with `node -e "console.log(require('crypto').randomBytes(48).toString('hex'))"`, then place it in `.env`. Never commit the generated value.
+The first seed makes an owner account, City Centre Parking, 12 slots, vehicle pricing, and five sample active sessions. MongoDB creates its database and collections when the first records are saved. The database persists in MongoDB's local data folder after the server stops.
 
-The seed command creates the owner account, City Centre Parking, 12 slots, pricing rules, five active sample sessions, and one completed sample session with a simulated payment. The demo credentials are the values you chose in `.env`; no real password is included in the repository.
+## MongoDB data design
 
-## Roles and access
+The database is named `parkflow`. Mongoose models define Users, Facilities, ParkingSlots, Vehicles, PricingRules, ParkingSessions, Payments and AuditLogs. MongoDB validates document types and required fields. Unique indexes protect email, facility slot numbers, tickets, payment references and idempotency keys. A partial unique index allows only one active session for each slot and each vehicle. Slot availability is calculated from its maintenance state and active session, so a slot cannot be allocated twice by simultaneous requests. Facility access is stored on each user and checked for protected operations.
 
-- `OWNER`: manage users and facilities; access assigned facilities; manage operations and reports.
-- `MANAGER`: create attendant or cashier users in assigned facilities; manage operations and reports.
-- `ATTENDANT`: view assigned facilities, register incoming vehicles, and use session operations.
-- `CASHIER`: view assigned facilities and record authorized payments.
+## Roles
 
-Every protected API requires a bearer token returned by `POST /api/v1/auth/login`. Facility access is checked against `user_facilities` for each request.
+- `OWNER`: manage facilities, users, slots, pricing and operations.
+- `MANAGER`: manage staff, slots, pricing and operations at assigned facilities.
+- `ATTENDANT`: register vehicles and manage parking sessions at assigned facilities.
+- `CASHIER`: record authorized cash and simulated mobile-money payments.
+
+Protected API requests use the bearer token returned by `POST /api/v1/auth/login`.
 
 ## API overview
 
-All routes use the `/api/v1` prefix. Request and response examples are in `docs/openapi.yaml` and `postman/ParkFlow.postman_collection.json`.
+All API endpoints use `/api/v1`.
 
-- `GET /health` — liveness check; `GET /ready` — database readiness.
-- `POST /auth/login`, `GET /auth/me`, `POST /auth/users`.
-- `GET /facilities`, `GET /facilities/:facilityId/slots`, `POST /facilities`.
-- `POST /vehicles/entry` — validates facility, vehicle class and available slot; creates the vehicle/session and occupies the slot in one database transaction.
-- `GET /sessions?facilityId=1&search=UAB` — searches active sessions; `GET /sessions/:id` — session details.
-- `POST /sessions/:id/quote` — calculates duration and fee using the server pricing rules.
-- `POST /sessions/:id/payments` — records cash or simulated mobile money; requires an `Idempotency-Key` header.
-- `GET /reports/dashboard?facilityId=1`, `GET /reports/summary?facilityId=1&from=2026-12-01&to=2026-12-31`, `GET /reports/audit?facilityId=1`.
+- `GET /api/v1/health` and `GET /api/v1/ready`
+- `POST /api/v1/auth/login`, `GET /api/v1/auth/me`, `POST /api/v1/auth/users`
+- `GET /api/v1/facilities`, `GET /api/v1/facilities/:facilityId/slots`, `POST /api/v1/facilities`
+- `POST /api/v1/vehicles/entry`
+- `GET /api/v1/sessions?facilityId=<id>&search=UAB`
+- `GET /api/v1/sessions/:id` and `POST /api/v1/sessions/:id/quote`
+- `POST /api/v1/sessions/:id/payments`
+- `GET /api/v1/reports/dashboard?facilityId=<id>`
+- `GET /api/v1/reports/summary?facilityId=<id>&from=2026-12-01&to=2026-12-31`
+- `GET /api/v1/reports/audit?facilityId=<id>`
 
-## Payment simulation
+Request examples and responses are in `docs/openapi.yaml` and `postman/ParkFlow.postman_collection.json`.
 
-Cash payments are recorded as successful for authorized owner, manager or cashier users. Mobile money is simulated only; choose `MTN` or `AIRTEL` and send `simulationResult` as `SUCCESS`, `FAILED` or `PENDING`. No real provider credentials, mobile money API, or transaction is used. A session is completed and its slot released only when payment is `SUCCESS`. Failed and pending attempts leave the session active. The server calculates the fee and rejects a mismatched amount.
+## Simulated payments
 
-Example mobile money request:
+Cash is recorded only for an authorized owner, manager or cashier. Mobile Money supports simulated MTN and Airtel outcomes (`SUCCESS`, `FAILED` or `PENDING`) and never contacts a real payment service. The server calculates the fee and rejects an amount that does not match. Each payment request needs a unique `Idempotency-Key`. The parking session closes and its slot becomes available after a successful payment.
 
-```http
-POST /api/v1/sessions/1/payments
-Authorization: Bearer YOUR_TOKEN
-Idempotency-Key: a-unique-request-key
-Content-Type: application/json
-```
+## Security and operations
 
-```json
-{
-  "method": "MOBILE_MONEY",
-  "provider": "MTN",
-  "simulationResult": "SUCCESS",
-  "amount": 4000
-}
-```
+Passwords are hashed with bcrypt. JWT secrets and database connection settings stay in `.env`, which Git ignores. The API uses Helmet, CORS allow-listing, rate limits, input validation, MongoDB model validation, unique indexes, and centralized error responses. Audit records include important user and parking actions. Photo capture is stored as a web URL reference; the API does not upload image files.
 
-The amount must equal the current server quote. Use a new idempotency key for a new attempt; reuse the same key when retrying the same network request.
+For production deployment, use HTTPS, database backups, least-privilege database credentials, persistent rate limiting, monitoring and a managed secrets store. For multi-document transactions, configure MongoDB as a replica set; the local single-server setup uses MongoDB's atomic document updates and unique indexes for allocation safeguards.
 
-## Security and reliability
+## GitHub submission
 
-Passwords use bcrypt hashing. JWTs are signed from an environment secret and checked for issuer, audience and expiry. Express uses Helmet, an explicit CORS allow-list, JSON size limits, request rate limits and centralized errors. Queries use prepared statements. Vehicle entry, slot allocation and payment/session completion use transactions and row locks. Payment references and idempotency keys are unique. Audit records capture login, vehicle entry, payment and facility/user actions without storing passwords or tokens.
-
-This is a coursework backend and sample front end. Before public production use, configure HTTPS, backups, database least-privilege accounts, persistent rate limiting, structured monitoring, secrets management, and a formal account recovery process.
-
-## Frontend connection
-
-`public/index.html` is the ParkFlow browser app connected to the API. Open it at `http://localhost:3000` after starting the server. After login, it retrieves assigned facilities and uses the API for dashboard numbers, slot availability, vehicle registration, session search and simulated checkout. Vehicle images are represented by an HTTP or HTTPS photo URL reference; the server does not receive image uploads.
-
-## Git workflow
-
-The required working branch is `day2-backend`. The `.gitignore` excludes `.env`, `node_modules`, logs and test output. Use meaningful commits and push the branch to the GitHub repository created for this assessment. The repository URL and final commit SHA should be included in the final hand-in.
+Use the `day2-backend` branch. Repository: [Annet-23/Annet_KATUSIME_ParkFlow_Backend](https://github.com/Annet-23/Annet_KATUSIME_ParkFlow_Backend). Record the final commit SHA after the last push.
 

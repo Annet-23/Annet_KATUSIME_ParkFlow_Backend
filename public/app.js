@@ -41,7 +41,7 @@ async function finishLogin(data) {
     const profile = await request("/auth/me");
     currentUser = profile.user;
     if (!profile.facilities.length) throw new Error("This account has no parking facility assigned.");
-    $("facility-select").innerHTML = profile.facilities.map(item => `<option value="${Number(item.id)}">${escapeHtml(item.name)}</option>`).join("");
+    $("facility-select").innerHTML = profile.facilities.map(item => `<option value="${item.id}">${escapeHtml(item.name)}</option>`).join("");
     facilityId = String(profile.facilities[0].id);
     $("navigation").classList.remove("hidden");
     $("logout").classList.remove("hidden");
@@ -90,8 +90,8 @@ async function loadSlots() {
         const slots = await getSlots();
         $("slot-grid").innerHTML = slots.map(slot => {
             const state = slot.status.toLowerCase();
-            const plate = slot.registration_number ? `<em>${escapeHtml(slot.registration_number)}</em>` : "";
-            return `<article class="slot ${state}"><strong>${escapeHtml(slot.slot_number)}</strong><small>${escapeHtml(slot.status)} · ${escapeHtml(slot.vehicle_type)}</small>${plate}</article>`;
+            const plate = slot.registrationNumber ? `<em>${escapeHtml(slot.registrationNumber)}</em>` : "";
+            return `<article class="slot ${state}"><strong>${escapeHtml(slot.slotNumber)}</strong><small>${escapeHtml(slot.status)} · ${escapeHtml(slot.vehicleType)}</small>${plate}</article>`;
         }).join("") || "<p>No slots are set up for this facility.</p>";
         setMessage("slot-message", `${slots.filter(slot => slot.status === "AVAILABLE").length} slots available`, true);
     } catch (error) { setMessage("slot-message", error.message); }
@@ -102,8 +102,8 @@ async function loadEntrySlots() {
     try {
         const slots = await getSlots();
         const type = $("vehicle-type").value;
-        const free = slots.filter(slot => slot.status === "AVAILABLE" && (!type || slot.vehicle_type === type));
-        $("slot-select").innerHTML = `<option value="">${free.length ? "Select an available slot" : "No matching slot available"}</option>` + free.map(slot => `<option value="${Number(slot.id)}">${escapeHtml(slot.slot_number)} · ${escapeHtml(slot.vehicle_type)}</option>`).join("");
+        const free = slots.filter(slot => slot.status === "AVAILABLE" && (!type || slot.vehicleType === type));
+        $("slot-select").innerHTML = `<option value="">${free.length ? "Select an available slot" : "No matching slot available"}</option>` + free.map(slot => `<option value="${slot.id}">${escapeHtml(slot.slotNumber)} · ${escapeHtml(slot.vehicleType)}</option>`).join("");
     } catch (error) { setMessage("entry-message", error.message); }
 }
 
@@ -112,7 +112,7 @@ async function registerVehicle(event) {
     const button = event.submitter;
     button.disabled = true;
     try {
-        const result = await request("/vehicles/entry", {method:"POST",body:JSON.stringify({facilityId:Number(facilityId),slotId:Number($("slot-select").value),registrationNumber:$ ("plate").value.trim(),vehicleType:$ ("vehicle-type").value,phoneNumber:$ ("phone").value.trim() || null,photoReference:$ ("photo").value.trim() || null})});
+        const result = await request("/vehicles/entry", {method:"POST",body:JSON.stringify({facilityId,slotId:$ ("slot-select").value,registrationNumber:$ ("plate").value.trim(),vehicleType:$ ("vehicle-type").value,phoneNumber:$ ("phone").value.trim() || null,photoReference:$ ("photo").value.trim() || null})});
         setMessage("entry-message", `Vehicle registered. Ticket ${result.session.ticket}.`, true);
         $("entry-form").reset();
         $("photo-preview").textContent = "Photo preview appears here";
@@ -128,7 +128,7 @@ async function loadSessions() {
     try {
         const search = encodeURIComponent($("search").value.trim());
         const data = await request(`/sessions?facilityId=${encodeURIComponent(facilityId)}&search=${search}`);
-        $("session-list").innerHTML = data.sessions.map(item => `<article class="session-card"><h2>${escapeHtml(item.registration_number)} <span class="muted">· ${escapeHtml(item.ticket_number)}</span></h2><p>Type: ${escapeHtml(item.vehicle_type)}</p><p>Parking slot: ${escapeHtml(item.slot_number)}</p><p>Entry: ${escapeHtml(new Date(item.entry_time).toLocaleString())}</p><p>Duration: ${escapeHtml(duration(item.entry_time))}</p>${item.photo_reference ? `<p><a href="${escapeHtml(item.photo_reference)}" target="_blank" rel="noopener">View entry photo</a></p>` : ""}<button class="primary" data-checkout="${Number(item.id)}">Vehicle exit · Payment</button></article>`).join("") || "<p class='muted'>No active parking sessions found.</p>";
+        $("session-list").innerHTML = data.sessions.map(item => `<article class="session-card"><h2>${escapeHtml(item.registration_number)} <span class="muted">· ${escapeHtml(item.ticket_number)}</span></h2><p>Type: ${escapeHtml(item.vehicle_type)}</p><p>Parking slot: ${escapeHtml(item.slot_number)}</p><p>Entry: ${escapeHtml(new Date(item.entry_time).toLocaleString())}</p><p>Duration: ${escapeHtml(duration(item.entry_time))}</p>${item.photo_reference ? `<p><a href="${escapeHtml(item.photo_reference)}" target="_blank" rel="noopener">View entry photo</a></p>` : ""}<button class="primary" data-checkout="${item.id}">Vehicle exit · Payment</button></article>`).join("") || "<p class='muted'>No active parking sessions found.</p>";
     } catch (error) { setMessage("session-message", error.message); }
 }
 
@@ -203,10 +203,11 @@ if (savedToken) {
     request("/auth/me").then(profile => {
         currentUser = profile.user;
         if (!profile.facilities.length) throw new Error("No facility assigned.");
-        $("facility-select").innerHTML = profile.facilities.map(item => `<option value="${Number(item.id)}">${escapeHtml(item.name)}</option>`).join("");
+        $("facility-select").innerHTML = profile.facilities.map(item => `<option value="${item.id}">${escapeHtml(item.name)}</option>`).join("");
         facilityId = String(profile.facilities[0].id);
         $("navigation").classList.remove("hidden");
         $("logout").classList.remove("hidden");
         showPage("dashboard");
     }).catch(logout);
 }
+
